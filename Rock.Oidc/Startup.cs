@@ -71,11 +71,27 @@ namespace Rock.Oidc
                 return;
             }
 
-            app.UseOAuthValidation();
+            /*
+                12/7/2026 - SECC
+
+                Both middlewares must use one Data Protection provider whose key ring is shared by
+                every node. Without it, each middleware builds its own provider with keys stored on
+                the local machine, so in a web farm an authorization code or refresh token issued by
+                one node fails with invalid_grant when the next request lands on another node.
+
+                Reason: OIDC logins and token refreshes failing in a web farm (ROCK-9573).
+            */
+            var dataProtectionProvider = RockOidcDataProtection.CreateProvider();
+
+            app.UseOAuthValidation( options =>
+            {
+                options.DataProtectionProvider = dataProtectionProvider;
+            } );
 
             app.UseOpenIdConnectServer( options =>
             {
                 options.Provider = new AuthorizationProvider();
+                options.DataProtectionProvider = dataProtectionProvider;
 
                 options.Issuer = publicApplicationRootUri;
 

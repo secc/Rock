@@ -189,6 +189,13 @@ namespace Rock.SystemKey
         public const string OPEN_ID_CONNECT_RSA_KEYS = "OpenIdConnectRsaKeys";
 
         /// <summary>
+        /// The ASP.NET Data Protection key ring used by the OpenID Connect server, encrypted with
+        /// the Rock data encryption key. Shared by every node so they can read each other's
+        /// authorization codes and tokens.
+        /// </summary>
+        public const string OPEN_ID_CONNECT_DATA_PROTECTION_KEYS = "OpenIdConnectDataProtectionKeys";
+
+        /// <summary>
         /// The open identifier connect settings
         /// </summary>
         public const string OPEN_ID_CONNECT_SETTINGS = "OpenIdConnectSettings";

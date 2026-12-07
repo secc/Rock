@@ -260,6 +260,8 @@
     <Compile Include="Authorization\AuthorizationProvider.cs" />
     <Compile Include="Authorization\RockIdentityHelper.cs" />
     <Compile Include="Configuration\IRockOidcSigningCredentials.cs" />
+    <Compile Include="Configuration\RockOidcDataProtection.cs" />
+    <Compile Include="Configuration\RockOidcDataProtectionKeyRepository.cs" />
     <Compile Include="Configuration\RockOidcSettings.cs" />
     <Compile Include="Configuration\RockOidcSigningCredentials.cs" />
     <Compile Include="Configuration\SerializedRockRsaKey.cs" />
