@@ -894,35 +894,35 @@ namespace Rock.Web.Cache
         private static Dictionary<int, Dictionary<string, List<int>>> GetAttributePropertyDependencies()
         {
             var dependencies = new Dictionary<int, Dictionary<string, List<int>>>();
-            /*
-                Only attributes whose field type references another entity can have
-                dependencies. Load just those instead of every attribute in the database:
-                this runs inside the first SaveChanges() of a modified entity, which during
-                startup is the web farm node update, and loading every attribute there
-                blocked startup for minutes on a database with 100,000+ attributes.
-            */
-            var entityReferenceFieldTypeIds = FieldTypeCache.All()
-                .Where( f => f.Field is IEntityReferenceFieldType )
-                .Select( f => f.Id )
-                .ToList();
 
-            List<int> entityReferenceAttributeIds;
-
+            // The first modified entity triggers this lookup during startup. Avoid
+            // loading every attribute or constructing field types no attribute uses.
+            IEnumerable<AttributeCache> attributes;
             using ( var rockContext = new RockContext() )
             {
-                entityReferenceAttributeIds = new AttributeService( rockContext )
-                    .Queryable()
-                    .Where( a => entityReferenceFieldTypeIds.Contains( a.FieldTypeId ) )
+                var attributeQuery = new AttributeService( rockContext ).Queryable();
+                var fieldTypeIds = attributeQuery.Select( a => a.FieldTypeId ).Distinct().ToList();
+                var referenceFieldTypeIds = FieldTypeCache.GetMany( fieldTypeIds, rockContext )
+                    .Where( f => f.Field is IEntityReferenceFieldType )
+                    .Select( f => f.Id )
+                    .ToList();
+
+                var attributeIds = attributeQuery
+                    .Where( a => referenceFieldTypeIds.Contains( a.FieldTypeId ) )
                     .Select( a => a.Id )
                     .ToList();
-            }
 
-            var attributes = GetMany( entityReferenceAttributeIds, null )
-                .Where( a => a.FieldType.Field is IEntityReferenceFieldType );
+                attributes = GetMany( attributeIds, rockContext );
+            }
 
             foreach ( var attribute in attributes )
             {
-                var referencedProperties = ( ( IEntityReferenceFieldType ) attribute.FieldType.Field ).GetReferencedProperties( attribute.ConfigurationValues );
+                if ( !( attribute.FieldType.Field is IEntityReferenceFieldType field ) )
+                {
+                    continue;
+                }
+
+                var referencedProperties = field.GetReferencedProperties( attribute.ConfigurationValues );
 
                 foreach ( var referencedProperty in referencedProperties )
                 {
