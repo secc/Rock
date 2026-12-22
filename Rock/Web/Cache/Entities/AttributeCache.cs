@@ -894,7 +894,31 @@ namespace Rock.Web.Cache
         private static Dictionary<int, Dictionary<string, List<int>>> GetAttributePropertyDependencies()
         {
             var dependencies = new Dictionary<int, Dictionary<string, List<int>>>();
-            var attributes = All().Where( a => a.FieldType.Field is IEntityReferenceFieldType );
+            /*
+                Only attributes whose field type references another entity can have
+                dependencies. Load just those instead of every attribute in the database:
+                this runs inside the first SaveChanges() of a modified entity, which during
+                startup is the web farm node update, and loading every attribute there
+                blocked startup for minutes on a database with 100,000+ attributes.
+            */
+            var entityReferenceFieldTypeIds = FieldTypeCache.All()
+                .Where( f => f.Field is IEntityReferenceFieldType )
+                .Select( f => f.Id )
+                .ToList();
+
+            List<int> entityReferenceAttributeIds;
+
+            using ( var rockContext = new RockContext() )
+            {
+                entityReferenceAttributeIds = new AttributeService( rockContext )
+                    .Queryable()
+                    .Where( a => entityReferenceFieldTypeIds.Contains( a.FieldTypeId ) )
+                    .Select( a => a.Id )
+                    .ToList();
+            }
+
+            var attributes = GetMany( entityReferenceAttributeIds, null )
+                .Where( a => a.FieldType.Field is IEntityReferenceFieldType );
 
             foreach ( var attribute in attributes )
             {
