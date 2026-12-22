@@ -894,11 +894,35 @@ namespace Rock.Web.Cache
         private static Dictionary<int, Dictionary<string, List<int>>> GetAttributePropertyDependencies()
         {
             var dependencies = new Dictionary<int, Dictionary<string, List<int>>>();
-            var attributes = All().Where( a => a.FieldType.Field is IEntityReferenceFieldType );
+
+            // The first modified entity triggers this lookup during startup. Avoid
+            // loading every attribute or constructing field types no attribute uses.
+            IEnumerable<AttributeCache> attributes;
+            using ( var rockContext = new RockContext() )
+            {
+                var attributeQuery = new AttributeService( rockContext ).Queryable();
+                var fieldTypeIds = attributeQuery.Select( a => a.FieldTypeId ).Distinct().ToList();
+                var referenceFieldTypeIds = FieldTypeCache.GetMany( fieldTypeIds, rockContext )
+                    .Where( f => f.Field is IEntityReferenceFieldType )
+                    .Select( f => f.Id )
+                    .ToList();
+
+                var attributeIds = attributeQuery
+                    .Where( a => referenceFieldTypeIds.Contains( a.FieldTypeId ) )
+                    .Select( a => a.Id )
+                    .ToList();
+
+                attributes = GetMany( attributeIds, rockContext );
+            }
 
             foreach ( var attribute in attributes )
             {
-                var referencedProperties = ( ( IEntityReferenceFieldType ) attribute.FieldType.Field ).GetReferencedProperties( attribute.ConfigurationValues );
+                if ( !( attribute.FieldType.Field is IEntityReferenceFieldType field ) )
+                {
+                    continue;
+                }
+
+                var referencedProperties = field.GetReferencedProperties( attribute.ConfigurationValues );
 
                 foreach ( var referencedProperty in referencedProperties )
                 {

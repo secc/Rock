@@ -19,12 +19,72 @@ using System.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 using Rock.Data;
+using Rock.Field;
 using Rock.Model;
 using Rock.Tests.Shared.TestFramework;
 using Rock.Web.Cache;
 
 namespace Rock.Tests.Integration.Modules.Core
 {
+    [TestClass]
+    public class AttributeDependencyTests : DatabaseTestsBase
+    {
+        [TestMethod]
+        public void PropertyChanges_ReturnTheSameAttributeIdsAsAFullScan()
+        {
+            AttributeCache.ClearReferencedEntityDependencies();
+            AttributeCache.GetReferencedEntityDependencies();
+
+            var expected = AttributeCache.All()
+                .Where( a => a.FieldType.Field is IEntityReferenceFieldType )
+                .SelectMany( a => ( ( IEntityReferenceFieldType ) a.FieldType.Field )
+                    .GetReferencedProperties( a.ConfigurationValues ), ( a, property ) => new { a.Id, property.EntityTypeId, property.PropertyName } )
+                .GroupBy( x => new { x.EntityTypeId, x.PropertyName } )
+                .ToList();
+
+            Assert.IsTrue( expected.Any(), "The test database needs attributes with referenced properties." );
+            foreach ( var group in expected )
+            {
+                var actual = AttributeCache.GetDirtyAttributeIdsForPropertyChange( group.Key.EntityTypeId, () => new[] { group.Key.PropertyName } );
+                CollectionAssert.AreEquivalent( group.Select( x => x.Id ).Distinct().ToList(), actual, group.Key.ToString() );
+            }
+        }
+
+        [TestMethod]
+        public void BuildingDependencies_SkipsUnusedFieldTypeConstructors()
+        {
+            var unused = new FieldTypeCache();
+            unused.SetFromEntity( new Rock.Model.FieldType
+            {
+                Id = -1,
+                Class = typeof( UnusedFieldType ).FullName,
+                Assembly = typeof( UnusedFieldType ).Assembly.GetName().Name
+            } );
+
+            // Populate the list of registered IDs before adding the cache-only field type.
+            FieldTypeCache.All();
+            try
+            {
+                ItemCache<FieldTypeCache>.UpdateCacheItem( unused.Id.ToString(), unused );
+                Assert.IsTrue( FieldTypeCache.All().Contains( unused ) );
+                AttributeCache.ClearReferencedEntityDependencies();
+                AttributeCache.GetReferencedEntityDependencies();
+            }
+            finally
+            {
+                FieldTypeCache.Remove( unused.Id );
+            }
+        }
+
+        private class UnusedFieldType : Rock.Field.Types.TextFieldType
+        {
+            public UnusedFieldType()
+            {
+                Assert.Fail( "An unused field type was instantiated." );
+            }
+        }
+    }
+
     /// <summary>
     /// Tests for Entity Attributes.
     /// </summary>
