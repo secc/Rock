@@ -166,6 +166,20 @@ namespace Rock.Web.Cache
         /// <param name="keyFactory">The key factory to create a list of keys for the type. This will only be used if a list does not already exist.</param>
         internal protected static void UpdateCacheItem( string key, T item, Func<List<string>> keyFactory = null )
         {
+            UpdateCacheItemWithKnownKey( key, item );
+
+            AddToAllIds( key, keyFactory );
+        }
+
+        /// <summary>
+        /// Updates the cache item without checking that its key is in the AllIds list. Only use this
+        /// when the key came from that list. The check searches the whole list, so doing it for
+        /// every item while loading all items takes minutes of CPU time with hundreds of thousands of items.
+        /// </summary>
+        /// <param name="key">The key.</param>
+        /// <param name="item">The item.</param>
+        internal static void UpdateCacheItemWithKnownKey( string key, T item )
+        {
             string qualifiedKey = QualifiedKey( key );
 
             var lifespan = ( ( item as IHasLifespan )?.Lifespan ) ?? DefaultLifespan;
@@ -175,8 +189,6 @@ namespace Rock.Web.Cache
 
             // Do any postcache processing that this item cache type may need to do
             item.PostCached();
-
-            AddToAllIds( key, keyFactory );
         }
 
         /// <summary>

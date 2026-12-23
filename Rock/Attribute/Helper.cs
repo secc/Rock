@@ -73,7 +73,6 @@ namespace Rock.Attribute
         public static bool UpdateAttributes( Type type, int? entityTypeId, string entityQualifierColumn, string entityQualifierValue, RockContext rockContext = null )
         {
             bool attributesUpdated = false;
-            bool attributesDeleted = false;
 
             if ( type == null )
             {
@@ -149,19 +148,20 @@ namespace Rock.Attribute
                 if ( !dynamicAttributesBlock )
                 {
                     var existingKeys = entityProperties.Select( a => a.Key ).ToList();
-                    foreach ( var a in attributeService.GetByEntityTypeQualifier( entityTypeId, entityQualifierColumn, entityQualifierValue, true ).ToList() )
+                    var attributeIdsToDelete = AttributeCache.GetByEntityTypeQualifier( entityTypeId, entityQualifierColumn, entityQualifierValue, true )
+                        .Where( a => !existingKeys.Contains( a.Key ) )
+                        .Select( a => a.Id )
+                        .ToList();
+
+                    if ( attributeIdsToDelete.Any() )
                     {
-                        if ( !existingKeys.Contains( a.Key ) )
+                        foreach ( var a in attributeService.Queryable().Where( a => attributeIdsToDelete.Contains( a.Id ) ).ToList() )
                         {
                             attributeService.Delete( a );
-                            attributesDeleted = true;
                         }
-                    }
-                }
 
-                if ( attributesDeleted )
-                {
-                    rockContext.SaveChanges();
+                        rockContext.SaveChanges();
+                    }
                 }
             }
             catch ( Exception ex )
@@ -217,58 +217,56 @@ namespace Rock.Attribute
             var propertyCategories = property.Category.SplitDelimitedValues( false ).ToList();
 
             // Look for an existing attribute record based on the entity, entityQualifierColumn and entityQualifierValue
-            Model.Attribute attribute = attributeService.Get( entityTypeId, entityQualifierColumn, entityQualifierValue, property.Key );
+            // using the cache. This runs for every setting of every block type and component when Rock
+            // starts, and nearly all of them are unchanged, so only go to the database for the ones that are not.
+            // The key comparison ignores case because the database comparison this replaced did.
+            var attributeCache = AttributeCache.GetByEntityTypeQualifier( entityTypeId, entityQualifierColumn, entityQualifierValue, true )
+                .FirstOrDefault( a => string.Equals( a.Key, property.Key, StringComparison.OrdinalIgnoreCase ) );
+            Model.Attribute attribute = null;
 
-            if ( attribute == null )
+            if ( attributeCache == null )
             {
-                // If an existing attribute record doesn't exist, create a new one
                 updated = true;
-
-                attribute = new Model.Attribute();
-                attribute.EntityTypeId = entityTypeId;
-                attribute.EntityTypeQualifierColumn = entityQualifierColumn;
-                attribute.EntityTypeQualifierValue = entityQualifierValue;
-                attribute.Key = property.Key;
-                attribute.IconCssClass = string.Empty;
-                attribute.IsGridColumn = false;
             }
             else
             {
+                var qualifierKeys = attributeCache.QualifierValues.Keys.ToList();
+
                 // Check to see if the existing attribute record needs to be updated
-                if ( attribute.Name != property.Name ||
-                    attribute.DefaultValue != property.DefaultValue ||
-                    attribute.Description != property.Description ||
-                    attribute.FieldType.Assembly != property.FieldTypeAssembly ||
-                    attribute.FieldType.Class != property.FieldTypeClass ||
-                    attribute.IsRequired != property.IsRequired )
+                if ( attributeCache.Name != property.Name ||
+                    attributeCache.DefaultValue != property.DefaultValue ||
+                    attributeCache.Description != property.Description ||
+                    attributeCache.FieldType.Assembly != property.FieldTypeAssembly ||
+                    attributeCache.FieldType.Class != property.FieldTypeClass ||
+                    attributeCache.IsRequired != property.IsRequired )
                 {
                     updated = true;
                 }
 
-                if ( attribute.Order != property.Order && !dynamicAttributesBlock )
+                if ( attributeCache.Order != property.Order && !dynamicAttributesBlock )
                 {
                     updated = true;
                 }
 
                 // Check category
-                else if ( attribute.Categories.Select( c => c.Name ).Except( propertyCategories ).Any() ||
-                    propertyCategories.Except( attribute.Categories.Select( c => c.Name ) ).Any() )
+                else if ( attributeCache.Categories.Select( c => c.Name ).Except( propertyCategories ).Any() ||
+                    propertyCategories.Except( attributeCache.Categories.Select( c => c.Name ) ).Any() )
                 {
                     updated = true;
                 }
 
                 // Check the qualifier values
-                else if ( attribute.AttributeQualifiers.Select( q => q.Key ).Except( property.FieldConfigurationValues.Select( c => c.Key ) ).Any() ||
-                    property.FieldConfigurationValues.Select( c => c.Key ).Except( attribute.AttributeQualifiers.Select( q => q.Key ) ).Any() )
+                else if ( qualifierKeys.Except( property.FieldConfigurationValues.Select( c => c.Key ) ).Any() ||
+                    property.FieldConfigurationValues.Select( c => c.Key ).Except( qualifierKeys ).Any() )
                 {
                     updated = true;
                 }
                 else
                 {
-                    foreach ( var attributeQualifier in attribute.AttributeQualifiers )
+                    foreach ( var attributeQualifier in attributeCache.QualifierValues )
                     {
                         if ( !property.FieldConfigurationValues.ContainsKey( attributeQualifier.Key ) ||
-                            property.FieldConfigurationValues[attributeQualifier.Key].Value != attributeQualifier.Value )
+                            property.FieldConfigurationValues[attributeQualifier.Key].Value != attributeQualifier.Value.Value )
                         {
                             updated = true;
                             break;
@@ -281,6 +279,22 @@ namespace Rock.Attribute
             if ( !updated )
             {
                 return false;
+            }
+
+            // Something is new or different, so read the current record. This also covers a stale cache
+            // that is missing an attribute the database already has.
+            attribute = attributeService.Get( entityTypeId, entityQualifierColumn, entityQualifierValue, property.Key );
+
+            if ( attribute == null )
+            {
+                // If an existing attribute record doesn't exist, create a new one
+                attribute = new Model.Attribute();
+                attribute.EntityTypeId = entityTypeId;
+                attribute.EntityTypeQualifierColumn = entityQualifierColumn;
+                attribute.EntityTypeQualifierValue = entityQualifierValue;
+                attribute.Key = property.Key;
+                attribute.IconCssClass = string.Empty;
+                attribute.IsGridColumn = false;
             }
 
             // Update the attribute
