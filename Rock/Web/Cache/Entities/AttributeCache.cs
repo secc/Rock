@@ -496,6 +496,46 @@ namespace Rock.Web.Cache
         }
 
         /// <summary>
+        /// Gets the attributes with the specified identifiers, in the order of the identifiers.
+        /// Attributes that are not in cache yet are loaded together instead of one at a time, which
+        /// matters during startup when nothing is in cache. Identifiers that no longer exist are skipped.
+        /// </summary>
+        /// <param name="attributeIds">The attribute identifiers.</param>
+        /// <returns>A list of <see cref="AttributeCache"/> objects.</returns>
+        internal static List<AttributeCache> GetManyInOrder( List<int> attributeIds )
+        {
+            // Once Rock is running everything is normally in cache, so try that first.
+            var cachedAttributes = new List<AttributeCache>( attributeIds.Count );
+
+            foreach ( var id in attributeIds )
+            {
+                if ( !TryGet( id, out var cachedAttribute ) )
+                {
+                    break;
+                }
+
+                cachedAttributes.Add( cachedAttribute );
+            }
+
+            if ( cachedAttributes.Count == attributeIds.Count )
+            {
+                return cachedAttributes;
+            }
+
+            var attributes = new Dictionary<int, AttributeCache>( attributeIds.Count );
+
+            foreach ( var attribute in GetMany( attributeIds ) )
+            {
+                attributes[attribute.Id] = attribute;
+            }
+
+            return attributeIds
+                .Where( id => attributes.ContainsKey( id ) )
+                .Select( id => attributes[id] )
+                .ToList();
+        }
+
+        /// <summary>
         /// Gets a list of all <seealso cref="AttributeCache">Attributes</seealso> for a specific entityType.
         /// </summary>
         /// <returns></returns>

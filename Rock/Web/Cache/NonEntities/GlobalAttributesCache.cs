@@ -87,8 +87,6 @@ namespace Rock.Web.Cache
         {
             get
             {
-                var attributes = new List<AttributeCache>();
-
                 if ( _attributeIds == null )
                 {
                     lock ( _obj )
@@ -112,16 +110,7 @@ namespace Rock.Web.Cache
                     }
                 }
 
-                foreach ( var id in _attributeIds )
-                {
-                    var attribute = AttributeCache.Get( id );
-                    if ( attribute != null )
-                    {
-                        attributes.Add( attribute );
-                    }
-                }
-
-                return attributes;
+                return AttributeCache.GetManyInOrder( _attributeIds );
             }
         }
         private List<int> _attributeIds;

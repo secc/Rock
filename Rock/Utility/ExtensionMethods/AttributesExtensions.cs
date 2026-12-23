@@ -447,7 +447,7 @@ namespace Rock
         /// <returns></returns>
         public static List<AttributeCache> ToAttributeCacheList( this IQueryable<Rock.Model.Attribute> attributeQuery )
         {
-            return attributeQuery.AsNoTracking().Select( a => a.Id ).ToList().Select( a => AttributeCache.Get( a ) ).ToList().Where( a => a != null ).ToList();
+            return AttributeCache.GetManyInOrder( attributeQuery.AsNoTracking().Select( a => a.Id ).ToList() );
         }
 
         /// <summary>

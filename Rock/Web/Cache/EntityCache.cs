@@ -263,6 +263,17 @@ namespace Rock.Web.Cache
         /// <returns></returns>
         public static T Get( TT entity )
         {
+            return AddToCache( entity, false );
+        }
+
+        /// <summary>
+        /// Creates the cached object for a model/entity and adds it to the cache.
+        /// </summary>
+        /// <param name="entity">The entity.</param>
+        /// <param name="isIdFromAllIds"><c>true</c> if the entity's identifier came from the AllIds list, so it doesn't need to be added to it.</param>
+        /// <returns></returns>
+        private static T AddToCache( TT entity, bool isIdFromAllIds )
+        {
             if ( entity == null )
                 return default( T );
 
@@ -273,7 +284,15 @@ namespace Rock.Web.Cache
             if ( entity.Id > 0 )
             {
                 IdFromGuidCache.UpdateCacheId<T>( entity.Guid, entity.Id );
-                UpdateCacheItem( entity.Id.ToString(), value );
+
+                if ( isIdFromAllIds )
+                {
+                    ItemCache<T>.UpdateCacheItemWithKnownKey( entity.Id.ToString(), value );
+                }
+                else
+                {
+                    UpdateCacheItem( entity.Id.ToString(), value );
+                }
             }
 
             return value;
@@ -355,6 +374,18 @@ namespace Rock.Web.Cache
         /// <returns>An enumeration of the cached objects.</returns>
         internal static IEnumerable<T> GetMany( ICollection<int> ids, RockContext rockContext = null )
         {
+            return GetMany( ids, rockContext, false );
+        }
+
+        /// <summary>
+        /// Gets all the cache objects for the specified identifiers.
+        /// </summary>
+        /// <param name="ids">The identifiers of the cache objects to retrieve.</param>
+        /// <param name="rockContext">The rock context to use if database access is needed.</param>
+        /// <param name="idsAreFromAllIds"><c>true</c> if <paramref name="ids"/> came from the AllIds list, so they don't need to be added to it.</param>
+        /// <returns>An enumeration of the cached objects.</returns>
+        private static IEnumerable<T> GetMany( ICollection<int> ids, RockContext rockContext, bool idsAreFromAllIds )
+        {
             if ( ids == null )
             {
                 return new List<T>();
@@ -409,7 +440,7 @@ namespace Rock.Web.Cache
                     items.Cast<IHasAttributes>().LoadAttributes( rockContext );
                 }
 
-                cachedItems.AddRange( items.Select( a => Get( ( TT ) a ) ) );
+                cachedItems.AddRange( items.Select( a => AddToCache( ( TT ) a, idsAreFromAllIds ) ) );
             }
 
             if ( disposeOfContext )
@@ -564,7 +595,7 @@ namespace Rock.Web.Cache
                 return new List<T>();
             }
 
-            return GetMany( cachedKeys.ToList().AsIntegerList(), rockContext ).ToList();
+            return GetMany( cachedKeys.ToList().AsIntegerList(), rockContext, true ).ToList();
         }
 
         #endregion

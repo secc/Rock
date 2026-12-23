@@ -140,8 +140,8 @@ namespace Rock.Web.Cache
                 attributeIdListForEntityQualifier = attributeIdListForEntityQualifier.Where( t => t.EntityTypeQualifierValue == entityQualifierValue ).ToList();
             }
 
-            var attributeIds = attributeIdListForEntityQualifier.SelectMany( t => t.AttributeIds );
-            var attributes = attributeIds.Select( x => AttributeCache.Get( x ) );
+            var attributeIds = attributeIdListForEntityQualifier.SelectMany( t => t.AttributeIds ).ToList();
+            IEnumerable<AttributeCache> attributes = AttributeCache.GetManyInOrder( attributeIds );
 
             if ( !includeInactive )
             {
